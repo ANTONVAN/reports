@@ -242,12 +242,15 @@ Reactivos AS (
       return `
         WITH Solicitudes AS (
     SELECT
-        YEAR(DATEADD(hour, -12, S.FechaCreo)) AS AnioTrabajo,
-        MONTH(DATEADD(hour, -12, S.FechaCreo)) AS MesTrabajo,
+        DATEFROMPARTS(
+            YEAR(DATEADD(hour, -12, S.FechaCreo)),
+            MONTH(DATEADD(hour, -12, S.FechaCreo)),
+            1
+        ) AS MesTrabajo,
         S.SucursalId,
         COUNT(*) AS CantidadSolicitudes
     FROM [LAB_RAMOS_PROD_EXPEDIENTE].[dbo].[CAT_Solicitud] AS S
-    WHERE S.Procedencia = 2 
+    WHERE S.Procedencia = 2
       AND S.SucursalId IN (
         '92BB555D-8D08-4107-97A5-6296FBA09A49',
         'C4B35CF3-F6C9-4F26-8085-8202B51C7FC5',
@@ -257,36 +260,56 @@ Reactivos AS (
       AND S.FechaCreo >= @startDate
       AND S.FechaCreo < DATEADD(day, 1, @endDate)
       AND S.EstatusId <> 3
-    GROUP BY YEAR(DATEADD(hour, -12, S.FechaCreo)), MONTH(DATEADD(hour, -12, S.FechaCreo)), S.SucursalId
+    GROUP BY
+        DATEFROMPARTS(
+            YEAR(DATEADD(hour, -12, S.FechaCreo)),
+            MONTH(DATEADD(hour, -12, S.FechaCreo)),
+            1
+        ),
+        S.SucursalId
 ),
+
 Pagos AS (
     SELECT
-        YEAR(DATEADD(hour, -12, P.FechaPago)) AS AnioTrabajo,
-        MONTH(DATEADD(hour, -12, P.FechaPago)) AS MesTrabajo,
+        DATEFROMPARTS(
+            YEAR(DATEADD(hour, -12, P.FechaPago)),
+            MONTH(DATEADD(hour, -12, P.FechaPago)),
+            1
+        ) AS MesTrabajo,
         S.SucursalId,
         SUM(P.Cantidad) AS TotalPagos
     FROM [LAB_RAMOS_PROD_EXPEDIENTE].[dbo].[CAT_Solicitud] AS S
     LEFT JOIN [LAB_RAMOS_PROD_EXPEDIENTE].[dbo].[Relacion_Solicitud_Pago] AS P
-        ON S.Id = P.SolicitudId AND P.EstatusId IN (1,2)
-    WHERE --S.Procedencia = 2 AND
-       S.SucursalId IN (
+        ON S.Id = P.SolicitudId
+       AND P.EstatusId IN (1,2)
+    WHERE S.SucursalId IN (
         '92BB555D-8D08-4107-97A5-6296FBA09A49',
         'C4B35CF3-F6C9-4F26-8085-8202B51C7FC5',
         '22C17091-64D1-4FFB-9387-147CA43132D2',
         'A5A3F4BF-9330-429C-A0EA-F2BE9F13CA09'
       )
       AND P.FechaPago >= @startDate
-      AND P.FechaPago < DATEADD(day, 1, @endDate)
-      AND S.EstatusId <> 3
+      AND P.FechaPago < '2026-12-08 08:00:00'
+      AND S.EstatusId <> DATEADD(day, 1, @endDate)
       AND P.FormaPagoId <> 5
       AND (P.CompañiaId IS NULL OR LTRIM(RTRIM(P.CompañiaId)) = '')
-	  AND (P.CompañiaNombre IS NULL OR LTRIM(RTRIM(P.CompañiaNombre)) = '')
-    GROUP BY YEAR(DATEADD(hour, -12, P.FechaPago)), MONTH(DATEADD(hour, -12, P.FechaPago)), S.SucursalId
+      AND (P.CompañiaNombre IS NULL OR LTRIM(RTRIM(P.CompañiaNombre)) = '')
+    GROUP BY
+        DATEFROMPARTS(
+            YEAR(DATEADD(hour, -12, P.FechaPago)),
+            MONTH(DATEADD(hour, -12, P.FechaPago)),
+            1
+        ),
+        S.SucursalId
 ),
+
 Reactivos AS (
     SELECT
-        YEAR(DATEADD(hour, -12, S.FechaCreo)) AS AnioTrabajo,
-        MONTH(DATEADD(hour, -12, S.FechaCreo)) AS MesTrabajo,
+        DATEFROMPARTS(
+            YEAR(DATEADD(hour, -12, S.FechaCreo)),
+            MONTH(DATEADD(hour, -12, S.FechaCreo)),
+            1
+        ) AS MesTrabajo,
         S.SucursalId,
         SUM(ISNULL(PCR.CostoUnitarioConIVA,0)) AS CostoReactivo
     FROM [LAB_RAMOS_PROD_EXPEDIENTE].[dbo].[Resultados_Clinicos] AS R
@@ -298,7 +321,7 @@ Reactivos AS (
         ON R.SolicitudId = S.Id
     LEFT JOIN [LAB_RAMOS_PROD_CATALOGO].[dbo].[Pivot_costo_reactivo] AS PCR
         ON RC.Id = PCR.Id
-    WHERE S.Procedencia = 2 
+    WHERE S.Procedencia = 2
       AND S.SucursalId IN (
         '92BB555D-8D08-4107-97A5-6296FBA09A49',
         'C4B35CF3-F6C9-4F26-8085-8202B51C7FC5',
@@ -310,38 +333,51 @@ Reactivos AS (
       AND S.EstatusId <> 3
       AND R.Resultado IS NOT NULL
       AND LTRIM(RTRIM(R.Resultado)) <> ''
-    GROUP BY YEAR(DATEADD(hour, -12, S.FechaCreo)), MONTH(DATEADD(hour, -12, S.FechaCreo)), S.SucursalId, S.Id, PCR.CostoUnitarioConIVA
+    GROUP BY
+        DATEFROMPARTS(
+            YEAR(DATEADD(hour, -12, S.FechaCreo)),
+            MONTH(DATEADD(hour, -12, S.FechaCreo)),
+            1
+        ),
+        S.SucursalId
 )
-      SELECT
-          CONCAT(S.AnioTrabajo, '-', RIGHT('00' + CAST(S.MesTrabajo AS varchar(2)), 2)) AS MesTrabajo,
-          SU.Clave AS Sucursal,
-          S.CantidadSolicitudes,
-          ISNULL(P.TotalPagos,0) AS TotalPagos,
-          S.CantidadSolicitudes * 13 AS CostoToma,
-          ISNULL(SUM(R.CostoReactivo),0) AS CostoReactivo
-      FROM Solicitudes AS S
-      INNER JOIN [LAB_RAMOS_PROD_CATALOGO].[dbo].[CAT_Sucursal] AS SU
-          ON S.SucursalId = SU.Id
-      LEFT JOIN Pagos AS P
-          ON S.SucursalId = P.SucursalId AND S.AnioTrabajo = P.AnioTrabajo AND S.MesTrabajo = P.MesTrabajo
-      LEFT JOIN Reactivos AS R
-          ON S.SucursalId = R.SucursalId AND S.AnioTrabajo = R.AnioTrabajo AND S.MesTrabajo = R.MesTrabajo
-      GROUP BY S.AnioTrabajo, S.MesTrabajo, SU.Clave, S.CantidadSolicitudes, P.TotalPagos
-      UNION ALL
-      SELECT
-          CONCAT(S.AnioTrabajo, '-', RIGHT('00' + CAST(S.MesTrabajo AS varchar(2)), 2)) AS MesTrabajo,
-          'TOTAL' AS Sucursal,
-          SUM(S.CantidadSolicitudes),
-          SUM(ISNULL(P.TotalPagos,0)),
-          SUM(S.CantidadSolicitudes) * 13,
-          SUM(ISNULL(R.CostoReactivo,0))
-      FROM Solicitudes AS S
-      LEFT JOIN Pagos AS P
-          ON S.SucursalId = P.SucursalId AND S.AnioTrabajo = P.AnioTrabajo AND S.MesTrabajo = P.MesTrabajo
-      LEFT JOIN Reactivos AS R
-          ON S.SucursalId = R.SucursalId AND S.AnioTrabajo = R.AnioTrabajo AND S.MesTrabajo = R.MesTrabajo
-      GROUP BY S.AnioTrabajo, S.MesTrabajo
-      ORDER BY MesTrabajo, Sucursal;
+
+SELECT
+    CONVERT(varchar(7), S.MesTrabajo, 120) AS MesTrabajo,
+    SU.Clave AS Sucursal,
+    S.CantidadSolicitudes,
+    ISNULL(P.TotalPagos,0) AS TotalPagos,
+    S.CantidadSolicitudes * 13 AS CostoToma,
+    ISNULL(R.CostoReactivo,0) AS CostoReactivo
+FROM Solicitudes AS S
+INNER JOIN [LAB_RAMOS_PROD_CATALOGO].[dbo].[CAT_Sucursal] AS SU
+    ON S.SucursalId = SU.Id
+LEFT JOIN Pagos AS P
+    ON S.SucursalId = P.SucursalId
+   AND S.MesTrabajo = P.MesTrabajo
+LEFT JOIN Reactivos AS R
+    ON S.SucursalId = R.SucursalId
+   AND S.MesTrabajo = R.MesTrabajo
+
+UNION ALL
+
+SELECT
+    CONVERT(varchar(7), S.MesTrabajo, 120) AS MesTrabajo,
+    'TOTAL' AS Sucursal,
+    SUM(S.CantidadSolicitudes),
+    SUM(ISNULL(P.TotalPagos,0)),
+    SUM(S.CantidadSolicitudes) * 13,
+    SUM(ISNULL(R.CostoReactivo,0))
+FROM Solicitudes AS S
+LEFT JOIN Pagos AS P
+    ON S.SucursalId = P.SucursalId
+   AND S.MesTrabajo = P.MesTrabajo
+LEFT JOIN Reactivos AS R
+    ON S.SucursalId = R.SucursalId
+   AND S.MesTrabajo = R.MesTrabajo
+GROUP BY S.MesTrabajo
+
+ORDER BY MesTrabajo, Sucursal;
 
       `;
     },
